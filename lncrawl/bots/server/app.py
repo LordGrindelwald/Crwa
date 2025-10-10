@@ -1,5 +1,7 @@
 import traceback
 from pathlib import Path
+import threading
+from lncrawl.bots.telegram import run_bot
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -47,3 +49,12 @@ if web_dir.is_dir():
         if target_file.is_file():
             return FileResponse(target_file)
         return FileResponse(web_dir / "index.html")
+
+@app.on_event("startup")
+async def startup_event():
+    threading.Thread(target=run_bot, daemon=True).start()
+
+# Add a root endpoint to satisfy Render's health checks
+@app.get("/")
+def read_root():
+    return {"status": "Bot is running in the background"}
