@@ -1,7 +1,6 @@
+import threading
 import traceback
 from pathlib import Path
-import threading
-from lncrawl.bots.telegram import TelegramBot # Correctly import the TelegramBot class
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,6 +8,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 
 from lncrawl.assets.version import get_version
+from lncrawl.bots.telegram import TelegramBot
 
 from .context import ServerContext
 
@@ -52,14 +52,12 @@ if web_dir.is_dir():
 
 @app.on_event("startup")
 async def startup_event():
-    # Correctly instantiate and start the bot in a separate thread
     def run_the_bot():
         bot = TelegramBot()
         bot.start()
-    
+
     threading.Thread(target=run_the_bot, daemon=True).start()
 
-# Add a root endpoint to satisfy Render's health checks
 @app.get("/")
 def read_root():
     return {"status": "Bot is running in the background"}
