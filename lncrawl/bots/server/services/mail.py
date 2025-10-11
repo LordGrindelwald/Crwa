@@ -1,12 +1,10 @@
-# lncrawl/bots/server/services/mail.py
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List
 
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema
 
-# FIX: Import from the consolidated _base.py
-from ..models._base import JobDetail, User, RunState
+from ..models._base import JobDetail, RunState, User
 
 if TYPE_CHECKING:
     from ..context import ServerContext
