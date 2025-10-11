@@ -1,86 +1,65 @@
-from typing import Any, List
+# lncrawl/bots/server/services/novels.py
+from typing import TYPE_CHECKING, List, Optional
 
-from sqlmodel import and_, desc, func, not_, select
+from sqlmodel import select
 
-from ..context import ServerContext
-from ..exceptions import AppErrors
-from ..models.novel import Artifact, Novel
-from ..models.pagination import Paginated
-from ..models.user import User, UserRole
+from ..exceptions import ConflictError, NotFoundError
+# FIX: Import from the consolidated _base.py
+from ..models._base import Novel, NovelCreate, NovelUpdate
+from ..models.pagination import Page
+
+if TYPE_CHECKING:
+    from ..context import ServerContext
 
 
 class NovelService:
-    def __init__(self, ctx: ServerContext) -> None:
-        self._ctx = ctx
-        self._db = ctx.db
+    def __init__(self, context: "ServerContext"):
+        self.context = context
 
-    def list(
-        self,
-        search: str = '',
-        offset: int = 0,
-        limit: int = 20,
-        with_orphans: bool = False
-    ) -> Paginated[Novel]:
-        with self._db.session() as sess:
-            stmt = select(Novel)
-            cnt = select(func.count()).select_from(Novel)
+    async def get_novels(self) -> Page[Novel]:
+        query = select(Novel).order_by(Novel.last_updated.desc())
+        return await self.context.db.paginate(query)
 
-            # Apply filters
-            conditions: List[Any] = []
-            if not with_orphans:
-                conditions.append(not_(Novel.orphan))
-                conditions.append(Novel.title != '...')
-                conditions.append(Novel.title != '')
+    async def create_novel(self, novel_create: NovelCreate) -> Novel:
+        # check for existing novel
+        query = select(Novel).where(
+            Novel.lang == novel_create.lang, Novel.title == novel_create.title
+        )
+        result = await self.context.db.exec(query)
+        if result.first():
+            raise ConflictError("Novel already exists")
 
-            if search:
-                q = f"%{search.lower()}%"
-                conditions.append(func.lower(Novel.title).like(q))
+        db_novel = Novel.from_orm(novel_create)
+        self.context.db.add(db_novel)
+        await self.context.db.commit()
+        await self.context.db.refresh(db_novel)
+        return db_novel
 
-            if conditions:
-                cnd = and_(*conditions)
-                stmt = stmt.where(cnd)
-                cnt = cnt.where(cnd)
+    async def get_novel(self, novel_id: int) -> Optional[Novel]:
+        query = select(Novel).where(Novel.id == novel_id)
+        result = await self.context.db.exec(query)
+        novel = result.first()
+        if not novel:
+            raise NotFoundError("Novel not found")
+        return novel
 
-            # Apply sorting
-            stmt = stmt.order_by(desc(Novel.updated_at))
+    async def update_novel(self, novel_id: int, novel_update: NovelUpdate) -> Novel:
+        db_novel = await self.get_novel(novel_id)
+        if not db_novel:
+            raise NotFoundError("Novel not found")
 
-            # Apply pagination
-            stmt = stmt.offset(offset).limit(limit)
+        for key, value in novel_update.dict(exclude_unset=True).items():
+            setattr(db_novel, key, value)
 
-            total = sess.exec(cnt).one()
-            items = sess.exec(stmt).all()
+        self.context.db.add(db_novel)
+        await self.context.db.commit()
+        await self.context.db.refresh(db_novel)
+        return db_novel
 
-            return Paginated(
-                total=total,
-                offset=offset,
-                limit=limit,
-                items=list(items),
-            )
+    async def delete_novel(self, novel_id: int):
+        db_novel = await self.get_novel(novel_id)
+        if not db_novel:
+            raise NotFoundError("Novel not found")
 
-    def get(self, novel_id: str) -> Novel:
-        with self._db.session() as sess:
-            novel = sess.get(Novel, novel_id)
-            if not novel:
-                raise AppErrors.no_such_novel
-            return novel
-
-    def delete(self, novel_id: str, user: User) -> bool:
-        if user.role != UserRole.ADMIN:
-            raise AppErrors.forbidden
-        with self._db.session() as sess:
-            novel = sess.get(Novel, novel_id)
-            if not novel:
-                return True
-            sess.delete(novel)
-            sess.commit()
-            return True
-
-    def get_artifacts(self, novel_id: str) -> List[Artifact]:
-        with self._db.session() as sess:
-            novel = sess.get(Novel, novel_id)
-            if not novel:
-                raise AppErrors.no_such_novel
-            artifacts = sess.exec(
-                select(Artifact).where(Artifact.novel_id == novel.id)
-            ).all()
-            return list(artifacts)
+        await self.context.db.delete(db_novel)
+        await self.context.db.commit()
