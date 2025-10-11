@@ -39,7 +39,7 @@ python-telegram-bot[job-queue]~=20.0
 # server requirements
 uvicorn
 fastapi[standard]
-fastapi-mail # <-- ADD THIS LINE
+fastapi-mail
 cachetools
 sqlmodel
 psycopg[binary]
