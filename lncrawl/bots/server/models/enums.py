@@ -32,4 +32,3 @@ class RunState(str, Enum):
 class UserRole(str, Enum):
     admin = "admin"
     user = "user"
-
