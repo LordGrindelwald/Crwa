@@ -1,116 +1,64 @@
-from fastapi import APIRouter, Body, Depends, Form, Security
+# lncrawl/bots/server/api/auth.py
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
 
 from ..context import ServerContext
-from ..models.user import (CreateRequest, ForgotPasswordRequest, LoginRequest,
-                           LoginResponse, NameUpdateRequest,
-                           PasswordUpdateRequest, ResetPasswordRequest,
-                           SignupRequest, TokenResponse, UpdateRequest, User)
-from ..security import ensure_user
+# FIX: Import from the consolidated _base.py
+from ..models._base import (User, UserCreate, UserRead)
+from ..security import create_access_token
+from ..services.users import (CreateRequest, ForgotPasswordRequest,
+                              ResetPasswordRequest)
 
-# The root router
-router = APIRouter()
+router = APIRouter(
+    prefix="/auth",
+    tags=["Auth"],
+)
 
 
-@router.post("/login", summary="Login with username or email and password")
-def login(
-    ctx: ServerContext = Depends(),
-    credentials: LoginRequest = Body(
-        default=...,
-        description='The login credentials',
-    ),
-) -> LoginResponse:
-    user = ctx.users.verify(credentials)
-    token = ctx.users.generate_token(user)
-    is_verified = ctx.users.is_verified(user.email)
-    return LoginResponse(
-        token=token,
-        user=user,
-        is_verified=is_verified,
+@router.post("/token", summary="Get access token")
+async def login_for_access_token(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    context: ServerContext = Depends(),
+):
+    user = await context.users.authenticate_user(form_data.username, form_data.password)
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    access_token_expires = timedelta(
+        minutes=context.config.ACCESS_TOKEN_EXPIRE_MINUTES
     )
-
-
-@router.post('/signup', summary='Signup as a new user')
-def signup(
-    ctx: ServerContext = Depends(),
-    body: SignupRequest = Body(
-        default=...,
-        description='The signup request',
-    ),
-) -> LoginResponse:
-    request = CreateRequest(
-        password=body.password,
-        email=body.email,
-        name=body.name,
+    access_token = create_access_token(
+        data={"sub": user.email}, expires_delta=access_token_expires
     )
-    user = ctx.users.create(request)
-    token = ctx.users.generate_token(user)
-    is_verified = ctx.users.is_verified(user.email)
-    return LoginResponse(
-        token=token,
-        user=user,
-        is_verified=is_verified,
-    )
+    return {"access_token": access_token, "token_type": "bearer"}
 
 
-@router.get('/me', summary='Get current user details')
-def me(
-    user: User = Security(ensure_user),
-) -> User:
-    return user
+@router.post("/create", response_model=UserRead, summary="Create new user")
+async def create_user(
+    data: CreateRequest,
+    context: ServerContext = Depends(),
+):
+    return await context.users.create_user(data)
 
 
-@router.put('/me/name', summary='Update current user name')
-def self_name_update(
-    ctx: ServerContext = Depends(),
-    user: User = Security(ensure_user),
-    body: NameUpdateRequest = Body(description='The update request'),
-) -> bool:
-    request = UpdateRequest(name=body.name)
-    return ctx.users.update(user.id, request)
+@router.post("/forgot-password", summary="Request password reset")
+async def forgot_password(
+    data: ForgotPasswordRequest,
+    context: ServerContext = Depends(),
+):
+    await context.users.request_password_reset(data.email)
+    return {"message": "Password reset email sent"}
 
 
-@router.put('/me/password', summary='Update current user password')
-def self_password_update(
-    ctx: ServerContext = Depends(),
-    user: User = Security(ensure_user),
-    body: PasswordUpdateRequest = Body(description='The update request'),
-) -> bool:
-    return ctx.users.change_password(user, body)
-
-
-@router.post('/send-password-reset-link', summary='Send reset password link to email')
-def send_password_reset_link(
-    ctx: ServerContext = Depends(),
-    body: ForgotPasswordRequest = Body(description='The request body'),
-) -> bool:
-    return ctx.users.send_password_reset_link(body.email)
-
-
-@router.post('/reset-password-with-token', summary='Verify token and change password')
-def reset_password_with_token(
-    ctx: ServerContext = Depends(),
-    user: User = Security(ensure_user),
-    body: ResetPasswordRequest = Body(description='The request body'),
-) -> bool:
-    request = UpdateRequest(password=body.password)
-    updated = ctx.users.update(user.id, request)
-    is_verified = ctx.users.set_verified(user.email)
-    return updated and is_verified
-
-
-@router.post('/me/send-otp', summary='Send OTP to current user email for verification')
-def send_otp(
-    ctx: ServerContext = Depends(),
-    user: User = Security(ensure_user),
-) -> TokenResponse:
-    token = ctx.users.send_otp(user.email)
-    return TokenResponse(token=token)
-
-
-@router.post('/me/verify-otp', summary='Get if current user email is verified')
-def verify_otp(
-    otp: str = Form(),
-    token: str = Form(),
-    ctx: ServerContext = Depends(),
-) -> bool:
-    return ctx.users.verify_otp(token, otp)
+@router.post("/reset-password", summary="Reset password")
+async def reset_password(
+    data: ResetPasswordRequest,
+    context: ServerContext = Depends(),
+):
+    await context.users.reset_password(data)
+    return {"message": "Password reset successful"}
