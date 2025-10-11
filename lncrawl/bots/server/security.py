@@ -1,45 +1,83 @@
+# lncrawl/bots/server/security.py
+
+from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import Depends, Security
-from fastapi.security import (HTTPAuthorizationCredentials, HTTPBasic,
-                              HTTPBasicCredentials, HTTPBearer, SecurityScopes)
+from fastapi import Depends, HTTPException
+from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+from starlette import status
 
 from .context import ServerContext
-from .exceptions import AppErrors
-from .models.user import LoginRequest, User, UserRole
+# This is the corrected import
+from .models._base import LoginRequest, User, UserRole
 
-basic_auth = HTTPBasic(auto_error=False)
-bearer_auth = HTTPBearer(auto_error=False)
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token")
 
 
-def ensure_user(
-    security_scopes: SecurityScopes,
-    ctx: ServerContext = Depends(),
-    basic: Optional[HTTPBasicCredentials] = Depends(basic_auth),
-    bearer: Optional[HTTPAuthorizationCredentials] = Depends(bearer_auth),
-) -> User:
-    if basic:
-        login = LoginRequest(
-            email=basic.username,
-            password=basic.password,
-        )
-        user = ctx.users.verify(login)
-    elif bearer:
-        required_scopes = security_scopes.scopes
-        user = ctx.users.verify_token(
-            bearer.credentials,
-            required_scopes
-        )
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
+    to_encode = data.copy()
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
     else:
-        raise AppErrors.unauthorized
-    if not user.is_active:
-        raise AppErrors.inactive_user
-    return user
+        expire = datetime.utcnow() + timedelta(minutes=15)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(
+        to_encode,
+        ServerContext().config.SECRET_KEY,
+        algorithm=ServerContext().config.JWT_ALGORITHM,
+    )
+    return encoded_jwt
 
 
-def ensure_admin(
-    user: User = Security(ensure_user, scopes=[UserRole.ADMIN]),
+async def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    context: ServerContext = Depends(),
 ) -> User:
-    if user.role != UserRole.ADMIN:
-        raise AppErrors.forbidden
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(
+            token,
+            context.config.SECRET_KEY,
+            algorithms=[context.config.JWT_ALGORITHM],
+        )
+        username: str = payload.get("sub")
+        if username is None:
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
+
+    user = await context.users.get_user(username)
+    if user is None:
+        raise credentials_exception
+
     return user
+
+
+async def get_current_active_user(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if not current_user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return current_user
+
+
+async def ensure_user(
+    current_user: User = Depends(get_current_active_user),
+) -> User:
+    return current_user
+
+
+async def ensure_admin(
+    current_user: User = Depends(get_current_active_user),
+) -> User:
+    if current_user.role != UserRole.admin:
+        raise HTTPException(status_code=403, detail="Requires admin role")
+    return current_user
+
