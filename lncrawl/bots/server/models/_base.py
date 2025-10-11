@@ -3,6 +3,8 @@
 from datetime import datetime
 from typing import List, Optional
 
+# Import JSON and Column for the database-specific type
+from sqlalchemy import JSON, Column
 from sqlmodel import Field, Relationship, SQLModel
 
 from .enums import JobStatus, NovelStatus, RunState, UserRole
@@ -38,6 +40,11 @@ class UserUpdate(SQLModel):
     full_name: Optional[str] = None
     password: Optional[str] = None
 
+# New model for security.py
+class LoginRequest(SQLModel):
+    username: str
+    password: str
+
 
 # Originally from novel.py
 class NovelBase(AppBaseModel):
@@ -48,7 +55,8 @@ class NovelBase(AppBaseModel):
     summary: Optional[str] = None
     status: NovelStatus = NovelStatus.UNKNOWN
     last_updated: datetime = Field(default_factory=datetime.utcnow)
-    meta: Optional[dict] = Field(default=None)
+    # This line is the fix for the database error
+    meta: Optional[dict] = Field(default=None, sa_column=Column(JSON))
 
 
 class Novel(NovelBase, table=True):
@@ -106,4 +114,3 @@ class JobRequest(SQLModel):
     output_formats: List[str] = Field(default_factory=list)
     chapter_rules: Optional[dict] = Field(default=None)
     login: Optional[dict] = Field(default=None)
-
