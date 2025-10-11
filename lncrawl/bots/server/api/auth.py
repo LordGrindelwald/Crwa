@@ -1,12 +1,10 @@
-# lncrawl/bots/server/api/auth.py
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 
 from ..context import ServerContext
-# FIX: Import from the consolidated _base.py
-from ..models._base import (User, UserCreate, UserRead)
+from ..models._base import LoginRequest, User, UserCreate, UserRead
 from ..security import create_access_token
 from ..services.users import (CreateRequest, ForgotPasswordRequest,
                               ResetPasswordRequest)
