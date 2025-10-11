@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import List, Optional
 
 # Import JSON and Column for the database-specific type
+from pydantic import ConfigDict # <-- Import ConfigDict
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -40,6 +41,7 @@ class UserUpdate(SQLModel):
     full_name: Optional[str] = None
     password: Optional[str] = None
 
+
 # New model for security.py
 class LoginRequest(SQLModel):
     username: str
@@ -55,7 +57,6 @@ class NovelBase(AppBaseModel):
     summary: Optional[str] = None
     status: NovelStatus = NovelStatus.UNKNOWN
     last_updated: datetime = Field(default_factory=datetime.utcnow)
-    # This line is the fix for the database error
     meta: Optional[dict] = Field(default=None, sa_column=Column(JSON))
 
 
@@ -63,7 +64,7 @@ class Novel(NovelBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     owner_id: Optional[int] = Field(default=None, foreign_key="user.id")
     owner: Optional["User"] = Relationship(back_populates="novels")
-    jobs: List["Job"] = Relationship(back_populates="novel")
+    jobs: List["Job"] = Relationship(back_populates="jobs")
 
 
 class NovelCreate(NovelBase):
@@ -104,6 +105,9 @@ class Job(AppBaseModel, table=True):
 
 
 class JobDetail(Job):
+    # This is the fix for the Pydantic schema error
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+    
     state: Optional[RunState] = None
 
 
@@ -114,3 +118,4 @@ class JobRequest(SQLModel):
     output_formats: List[str] = Field(default_factory=list)
     chapter_rules: Optional[dict] = Field(default=None)
     login: Optional[dict] = Field(default=None)
+
