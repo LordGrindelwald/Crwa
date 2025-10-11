@@ -1,8 +1,7 @@
-# lncrawl/bots/server/models/_base.py
-
 from datetime import datetime
 from typing import Any, List, Optional
 
+from pydantic import ConfigDict
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -102,7 +101,6 @@ class Job(AppBaseModel, table=True):
     artifacts: List["Artifact"] = Relationship(back_populates="job")
 
 
-# This is the corrected JobDetail model that resolves the final error.
 class JobDetail(SQLModel):
     id: int
     novel_id: int
@@ -111,6 +109,8 @@ class JobDetail(SQLModel):
     state: Optional[RunState] = None
     novel: Any
     artifacts: List[Any]
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
 class JobRequest(SQLModel):
