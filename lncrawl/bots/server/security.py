@@ -1,5 +1,3 @@
-# lncrawl/bots/server/security.py
-
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -10,7 +8,6 @@ from passlib.context import CryptContext
 from starlette import status
 
 from .context import ServerContext
-# This is the corrected import
 from .models._base import LoginRequest, User, UserRole
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -80,4 +77,3 @@ async def ensure_admin(
     if current_user.role != UserRole.admin:
         raise HTTPException(status_code=403, detail="Requires admin role")
     return current_user
-
