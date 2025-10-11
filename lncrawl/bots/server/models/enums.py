@@ -1,44 +1,35 @@
-from enum import Enum, IntEnum
-
-from lncrawl.models import OutputFormat
-
-__all__ = [
-    'OutputFormat',
-    'UserRole',
-    'UserTier',
-    'JobStatus',
-    'JobPriority',
-    'RunState',
-]
+from enum import Enum
 
 
-class UserRole(str, Enum):
-    USER = "user"
-    ADMIN = "admin"
-
-
-class UserTier(IntEnum):
-    BASIC = 0
-    PREMIUM = 1
-    VIP = 2
+class NovelStatus(str, Enum):
+    UNKNOWN = "Unknown"
+    ONGOING = "Ongoing"
+    COMPLETED = "Completed"
+    HIATUS = "Hiatus"
+    DISCONTINUED = "Discontinued"
 
 
 class JobStatus(str, Enum):
-    PENDING = "pending"
-    RUNNING = "running"
-    COMPLETED = "done"
+    pending = "pending"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+    cancelled = "cancelled"
 
 
-class JobPriority(IntEnum):
-    LOW = 0
-    NORMAL = 1
-    HIGH = 2
+class RunState(str, Enum):
+    setup = "setup"
+    login = "login"
+    searching = "searching"
+    parsing = "parsing"
+    downloading = "downloading"
+    processing = "processing"
+    binding = "binding"
+    packing = "packing"
+    finished = "finished"
 
 
-class RunState(IntEnum):
-    FAILED = 0
-    SUCCESS = 1
-    CANCELED = 2
-    FETCHING_NOVEL = 3
-    FETCHING_CONTENT = 4
-    CREATING_ARTIFACTS = 5
+class UserRole(str, Enum):
+    admin = "admin"
+    user = "user"
+
