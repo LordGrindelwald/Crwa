@@ -1,10 +1,8 @@
 # lncrawl/bots/server/models/_base.py
 
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, List, Optional
 
-# Import JSON and Column for the database-specific type
-from pydantic import ConfigDict # <-- Import ConfigDict
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -104,11 +102,15 @@ class Job(AppBaseModel, table=True):
     artifacts: List["Artifact"] = Relationship(back_populates="job")
 
 
-class JobDetail(Job):
-    # This is the fix for the Pydantic schema error
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-    
+# This is the corrected JobDetail model that resolves the final error.
+class JobDetail(SQLModel):
+    id: int
+    novel_id: int
+    status: JobStatus
+    created_at: datetime
     state: Optional[RunState] = None
+    novel: Any
+    artifacts: List[Any]
 
 
 class JobRequest(SQLModel):
@@ -118,4 +120,3 @@ class JobRequest(SQLModel):
     output_formats: List[str] = Field(default_factory=list)
     chapter_rules: Optional[dict] = Field(default=None)
     login: Optional[dict] = Field(default=None)
-
