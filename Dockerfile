@@ -45,6 +45,11 @@ FROM runner
 
 WORKDIR /app
 
+# ===================================================================
+# ADD THIS LINE TO FIX THE PATH
+# ===================================================================
+ENV PATH=/home/lncrawl/.local/bin:$PATH
+
 # Install requirements
 COPY --chown=lncrawl:lncrawl requirements.txt .
 RUN pip install -r requirements.txt
