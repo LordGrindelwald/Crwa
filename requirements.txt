@@ -34,7 +34,7 @@ brotli >= 1.1.0
 
 # message bot requirements
 discord.py>=2.0.0
-python-telegram-bot[job-queue]~=20.0
+python-telegram-bot[job-queue]~=22.5
 
 # server requirements
 uvicorn
